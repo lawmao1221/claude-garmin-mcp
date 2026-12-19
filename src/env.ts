@@ -10,6 +10,12 @@ export interface Env {
   GARMIN_API_KEY: string;
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
+  /** Training Journal: D1 database with collected Garmin data, check-ins, plans and goals. */
+  DB: D1Database;
+  /** Training Journal: the built dashboard (web/dist), served only after sign-in. */
+  ASSETS?: Fetcher;
+  /** Training Journal: random secret that signs the dashboard's session cookie. No secret, no sign-in. */
+  SESSION_SECRET?: string;
 }
 
 /** What the OAuth provider stores in each grant and hands to the MCP handler. */

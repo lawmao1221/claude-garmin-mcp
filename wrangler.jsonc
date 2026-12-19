@@ -12,12 +12,29 @@
   "kv_namespaces": [
     // No id needed: Wrangler and the Deploy button create the namespace on first deploy.
     { "binding": "OAUTH_KV" }
-  ]
+  ],
+  // ---- Training Journal ----
+  // D1 database for collected Garmin data, check-ins, plans and goals. No id needed: Wrangler
+  // creates it on first deploy, and the Worker creates its tables on first use.
+  "d1_databases": [{ "binding": "DB", "database_name": "training-journal" }],
+  // The timer fires hourly; the sync itself decides what is due (every sync_interval_hours,
+  // nightly reconcile, backfill). Change the interval in the dashboard's settings, not here.
+  // Pull-request previews (Cloudflare Workers Builds runs `wrangler preview`).
+  // Deliberately empty: a preview gets no KV, D1 or secrets, so it can never read
+  // or write your real health data. It only proves the branch builds and uploads.
+  "previews": {},
+  "triggers": { "crons": ["0 * * * *"] },
+  // The built dashboard. run_worker_first makes every request pass the Worker's sign-in check first.
+  "assets": { "directory": "./web/dist", "binding": "ASSETS", "run_worker_first": true },
+  "build": { "command": "npm run build:web" },
+  // Lets the Worker import the SQL migrations as text.
+  "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }]
   // Secrets (set in the dashboard or with `npx wrangler secret put NAME`; never commit them):
   //   ALLOWED_GITHUB_LOGIN  – your GitHub username, the only account allowed to sign in
   //   GARMIN_API_KEY        – Garmin Connect personal API key
   //   GITHUB_CLIENT_ID      – GitHub OAuth app client ID
   //   GITHUB_CLIENT_SECRET  – GitHub OAuth app client secret
+  //   SESSION_SECRET        – Training Journal: 32+ random characters that sign the dashboard cookie
   // Optional: to pin one address when the Worker has several (say a custom domain and workers.dev),
   // add  "vars": { "PUBLIC_URL": "https://your.domain" }  above.
 }

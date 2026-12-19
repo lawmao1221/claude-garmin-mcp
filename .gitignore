@@ -2,3 +2,7 @@ node_modules/
 .wrangler/
 .dev.vars
 .env
+
+# Training Journal
+web/dist/
+seed/*.local.sql
