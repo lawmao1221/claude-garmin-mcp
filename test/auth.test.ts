@@ -90,3 +90,32 @@ describe("signed-in owner", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("dashboard sign-in shares the registered /callback URL", () => {
+  it("sends GitHub the same /callback URL as the MCP sign-in, with a tj_ state", async () => {
+    const page = await SELF.fetch(`${ORIGIN}/login`);
+    const csrf = /name="csrf" value="([^"]+)"/.exec(await page.text())?.[1] ?? "";
+    const cookie = (page.headers.get("Set-Cookie") ?? "").split(";")[0];
+    const res = await SELF.fetch(`${ORIGIN}/login`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { Cookie: cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: `csrf=${encodeURIComponent(csrf)}`,
+    });
+    expect(res.status).toBe(302);
+    const gh = new URL(res.headers.get("Location") ?? "");
+    expect(gh.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/callback`);
+    expect(gh.searchParams.get("state")).toMatch(/^tj_/);
+  });
+
+  it("a tj_ return without the matching cookie is refused", async () => {
+    const res = await SELF.fetch(`${ORIGIN}/callback?code=x&state=tj_forged`, { redirect: "manual" });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("Sign-in failed");
+  });
+
+  it("any other /callback goes to the original MCP sign-in handler", async () => {
+    const res = await SELF.fetch(`${ORIGIN}/callback?code=x&state=mcp-state`, { redirect: "manual" });
+    expect(await res.text()).not.toContain("Training Journal");
+  });
+});

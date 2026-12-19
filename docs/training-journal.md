@@ -30,8 +30,8 @@ calls `/api/*` on your own Worker.
 3. **Add one secret**, `SESSION_SECRET`: Worker → Settings → Variables and Secrets → Add → Secret. Use a
    random value of at least 32 characters, for example the output of `openssl rand -base64 48`. Without it
    the dashboard refuses every sign-in (it fails closed). *(Cloudflare account.)*
-4. **Nothing to change in GitHub.** The dashboard returns to `/callback/dashboard`, which GitHub accepts
-   because it sits under the `/callback` URL already registered on your OAuth app.
+4. **Nothing to change in GitHub.** The dashboard returns to the same `/callback` URL already registered on
+   your OAuth app; the Worker tells the two sign-ins apart by their state value.
 5. **Open `https://<your-worker>/app`**, sign in with GitHub. Tables are created on first use. The first
    sync runs at the next full hour; press **Sync now** on the System page to start sooner. The 90-day
    backfill finishes over about 8 runs (a few hours), so older weeks fill in gradually.
