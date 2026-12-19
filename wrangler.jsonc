@@ -19,6 +19,10 @@
   "d1_databases": [{ "binding": "DB", "database_name": "training-journal" }],
   // The timer fires hourly; the sync itself decides what is due (every sync_interval_hours,
   // nightly reconcile, backfill). Change the interval in the dashboard's settings, not here.
+  // Pull-request previews (Cloudflare Workers Builds runs `wrangler preview`).
+  // Deliberately empty: a preview gets no KV, D1 or secrets, so it can never read
+  // or write your real health data. It only proves the branch builds and uploads.
+  "previews": {},
   "triggers": { "crons": ["0 * * * *"] },
   // The built dashboard. run_worker_first makes every request pass the Worker's sign-in check first.
   "assets": { "directory": "./web/dist", "binding": "ASSETS", "run_worker_first": true },
