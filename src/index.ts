@@ -46,9 +46,11 @@ async function serveApp(request: Request, env: Env): Promise<Response> {
   if (!(await currentUser(request, env))) return Response.redirect(new URL("/login", url).href, 302);
   if (url.pathname === "/app") return Response.redirect(new URL("/app/", url).href, 302);
   if (!env.ASSETS) return new Response("Dashboard not built. Run `npm run build:web`.", { status: 503 });
-  // The app uses hash routes (/app/#/training), so any non-file path gets index.html.
+  // The app uses hash routes (/app/#/training), so any non-file path gets the app's index page.
+  // Ask the asset server for "/app/", not "/app/index.html": it redirects the latter to "/app/",
+  // which would bring the browser straight back here in a loop.
   const isFile = /\.[a-z0-9]+$/i.test(url.pathname);
-  const assetUrl = new URL(isFile ? url.pathname : "/app/index.html", url);
+  const assetUrl = new URL(isFile ? url.pathname : "/app/", url);
   const res = await env.ASSETS.fetch(new Request(assetUrl, request));
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
