@@ -1,6 +1,7 @@
 // Sign-in for the dashboard. It reuses the GitHub OAuth app you already made for the MCP server:
-// GitHub accepts any redirect under the registered callback URL, so /callback/dashboard works
-// without changing the app. Only ALLOWED_GITHUB_LOGIN gets a session.
+// it returns to the same /callback URL the app already has registered, so nothing changes on GitHub.
+// Dashboard sign-ins are told apart from the MCP flow by a "tj_" prefix on the OAuth state; any other
+// /callback request falls through to the original handler. Only ALLOWED_GITHUB_LOGIN gets a session.
 
 import type { Env } from "../env";
 import { allowedLogin, publicOrigin } from "../env";
@@ -58,16 +59,20 @@ async function loginPage(request: Request, env: Env): Promise<Response> {
   );
 }
 
+const DASH_STATE_PREFIX = "tj_";
+/** Same expression the MCP sign-in uses (src/auth.ts), so both send GitHub the registered callback URL. */
+const callbackUrl = (request: Request) => new URL("/callback", request.url).href;
+
 async function startLogin(request: Request, env: Env): Promise<Response> {
   if (!allowedLogin(env) || !sessionSecret(env)) return page("Not set up", "<p>Sign-in is switched off.</p>", 503);
   const form = await request.formData();
   const csrf = String(form.get("csrf") ?? "");
   if (!csrf || csrf !== readCookie(request, CSRF_COOKIE)) return page("Expired", '<p>That page expired. <a href="/login">Try again</a>.</p>', 400);
-  const state = randomId();
+  const state = `${DASH_STATE_PREFIX}${randomId()}`;
   await env.OAUTH_KV.put(`dash:${state}`, "1", { expirationTtl: STATE_TTL_S });
   const gh = new URL("https://github.com/login/oauth/authorize");
   gh.searchParams.set("client_id", env.GITHUB_CLIENT_ID);
-  gh.searchParams.set("redirect_uri", `${publicOrigin(request, env)}/callback/dashboard`);
+  gh.searchParams.set("redirect_uri", callbackUrl(request));
   gh.searchParams.set("scope", "read:user");
   gh.searchParams.set("state", state);
   gh.searchParams.set("allow_signup", "false");
@@ -96,7 +101,7 @@ async function finishLogin(request: Request, env: Env): Promise<Response> {
       client_id: env.GITHUB_CLIENT_ID,
       client_secret: env.GITHUB_CLIENT_SECRET,
       code,
-      redirect_uri: `${publicOrigin(request, env)}/callback/dashboard`,
+      redirect_uri: callbackUrl(request),
     }),
   });
   const tokenJson = (await tokenRes.json().catch(() => ({}))) as { access_token?: string };
@@ -120,13 +125,14 @@ function logout(request: Request, env: Env): Response {
   return new Response(null, { status: 303, headers });
 }
 
-/** Handles /login, /logout and /callback/dashboard; returns null for anything else. */
+/** Handles /login, /logout and dashboard returns to /callback; returns null for anything else. */
 export async function handleDashboardAuth(request: Request, env: Env): Promise<Response | null> {
   const { pathname } = new URL(request.url);
   try {
     if (pathname === "/login" && request.method === "GET") return await loginPage(request, env);
     if (pathname === "/login" && request.method === "POST") return await startLogin(request, env);
-    if (pathname === "/callback/dashboard" && request.method === "GET") return await finishLogin(request, env);
+    if (pathname === "/callback" && request.method === "GET" && (new URL(request.url).searchParams.get("state") ?? "").startsWith(DASH_STATE_PREFIX))
+      return await finishLogin(request, env);
     if (pathname === "/logout" && request.method === "POST") return logout(request, env);
   } catch (err) {
     console.error("dashboard auth error", err);
