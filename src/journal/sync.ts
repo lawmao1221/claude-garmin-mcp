@@ -45,14 +45,14 @@ export const STREAMS: Stream[] = [
   {
     key: "daily",
     label: "Daily summary (resting HR, stress, Body Battery, steps)",
-    chunkDays: 7,
+    chunkDays: 14,
     fetch: async (env, startDate, endDate, o) =>
       normalizeDailySummaries(await garminGet(env, "/usersummary-service/v2/dailysummaries", { startDate, endDate }, o)),
   },
   {
     key: "sleep",
     label: "Sleep",
-    chunkDays: 14,
+    chunkDays: 28,
     fetch: async (env, startDate, endDate, o) =>
       normalizeSleep(await garminGet(env, "/sleep-service/sleep/dailySleepSummariesByDate", { startDate, endDate }, o)),
   },
@@ -147,7 +147,10 @@ export interface SyncSummary {
 export interface SyncOptions {
   trigger: "cron" | "manual";
   now?: Date;
-  /** Garmin requests allowed in this run. */
+  /**
+   * Garmin requests allowed in this run. The Free plan allows 50 subrequests per run, and D1 and
+   * KV calls count too (about 2 per chunk plus ~10 fixed), so 12 Garmin requests keeps a margin.
+   */
   budget?: number;
   /** Activities whose details (RPE, sets) are fetched per run. */
   detailsPerRun?: number;
@@ -250,7 +253,7 @@ export async function runSync(env: Env, opts: SyncOptions): Promise<SyncSummary>
       .first<{ id: number }>();
     summary.runId = run?.id ?? null;
 
-    const budget = new RequestBudget(opts.budget ?? 30);
+    const budget = new RequestBudget(opts.budget ?? 12);
     const getOpts: GetOptions = { budget, attempts: 3, sleep: opts.sleep };
     const touched = new Map<StreamKey, StreamState>();
     const stateOf = (k: StreamKey) => {
@@ -314,10 +317,20 @@ export async function runSync(env: Env, opts: SyncOptions): Promise<SyncSummary>
       if (stopAll) break;
       await runTask(t);
     }
-    for (const t of backfills) {
-      if (stopAll || failedStreams.has(t.stream.key)) continue;
-      if (budget.left < 3) break;
-      await runTask(t);
+    // Backfill: keep taking one chunk per stream, round after round, while the budget lasts.
+    let round = backfills;
+    while (round.length && !stopAll && budget.left >= 2) {
+      const next: Task[] = [];
+      for (const t of round) {
+        if (stopAll || failedStreams.has(t.stream.key) || budget.left < 2) break;
+        await runTask(t);
+        const st = stateOf(t.stream.key);
+        if (!st.backfill_done && st.backfill_cursor === t.start && t.start > oldestBackfillDay) {
+          const end = addDays(t.start, -1);
+          next.push({ ...t, end, start: maxDate(oldestBackfillDay, addDays(end, -(t.stream.chunkDays - 1)))! });
+        }
+      }
+      round = next;
     }
 
     // Details for new or changed activities: the watch's RPE/feel prompt and strength sets.
